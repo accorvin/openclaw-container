@@ -58,10 +58,6 @@ RUN npm install -g trash-cli
 # Install openclaw globally (keep as last layer for better caching)
 RUN npm install -g openclaw@2026.2.23
 
-# Install whisper CLI wrapper (proxies to whisper-service HTTP API)
-COPY whisper-wrapper.sh /usr/local/bin/whisper
-RUN chmod +x /usr/local/bin/whisper
-
 # Create data directory
 RUN mkdir -p /app/openclaw-data
 

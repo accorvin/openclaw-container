@@ -2,6 +2,7 @@
 """
 Whisper Transcription API
 Provides HTTP endpoint for audio transcription using whisper.cpp
+Includes OpenAI-compatible /v1/audio/transcriptions endpoint
 """
 
 from flask import Flask, request, jsonify
@@ -18,20 +19,10 @@ def health():
     """Health check endpoint"""
     return jsonify({'status': 'healthy', 'model': WHISPER_MODEL})
 
-@app.route('/transcribe', methods=['POST'])
-def transcribe():
-    """
-    Transcribe audio file
-    Expects: multipart/form-data with 'audio' file
-    Returns: JSON with 'text' field
-    """
-    if 'audio' not in request.files:
-        return jsonify({'error': 'No audio file provided'}), 400
-
-    audio_file = request.files['audio']
-
+def _transcribe_audio(audio_file):
+    """Common transcription logic"""
     if audio_file.filename == '':
-        return jsonify({'error': 'Empty filename'}), 400
+        return {'error': 'Empty filename'}, 400
 
     try:
         # Save uploaded file temporarily
@@ -56,7 +47,7 @@ def transcribe():
 
         result = subprocess.run(ffmpeg_cmd, capture_output=True, text=True)
         if result.returncode != 0:
-            return jsonify({'error': f'Audio conversion failed: {result.stderr}'}), 500
+            return {'error': f'Audio conversion failed: {result.stderr}'}, 500
 
         # Run whisper-cli
         whisper_cmd = [
@@ -70,17 +61,17 @@ def transcribe():
         result = subprocess.run(whisper_cmd, capture_output=True, text=True, timeout=120)
 
         if result.returncode != 0:
-            return jsonify({'error': f'Transcription failed: {result.stderr}'}), 500
+            return {'error': f'Transcription failed: {result.stderr}'}, 500
 
         # Extract transcription text
         text = result.stdout.strip()
 
-        return jsonify({'text': text})
+        return {'text': text}, 200
 
     except subprocess.TimeoutExpired:
-        return jsonify({'error': 'Transcription timeout'}), 504
+        return {'error': 'Transcription timeout'}, 504
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return {'error': str(e)}, 500
     finally:
         # Cleanup temp files
         try:
@@ -90,6 +81,34 @@ def transcribe():
                 os.unlink(wav_path)
         except:
             pass
+
+@app.route('/v1/audio/transcriptions', methods=['POST'])
+def transcribe_openai():
+    """
+    OpenAI-compatible transcription endpoint
+    Expects: multipart/form-data with 'file' field
+    Returns: JSON with 'text' field
+    """
+    if 'file' not in request.files:
+        return jsonify({'error': 'No audio file provided'}), 400
+
+    audio_file = request.files['file']
+    result, status = _transcribe_audio(audio_file)
+    return jsonify(result), status
+
+@app.route('/transcribe', methods=['POST'])
+def transcribe():
+    """
+    Legacy transcription endpoint
+    Expects: multipart/form-data with 'audio' file
+    Returns: JSON with 'text' field
+    """
+    if 'audio' not in request.files:
+        return jsonify({'error': 'No audio file provided'}), 400
+
+    audio_file = request.files['audio']
+    result, status = _transcribe_audio(audio_file)
+    return jsonify(result), status
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)

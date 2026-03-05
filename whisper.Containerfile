@@ -12,8 +12,13 @@ RUN apt-get update && apt-get install -y git build-essential cmake && \
     git clone https://github.com/ggerganov/whisper.cpp.git && \
     cd whisper.cpp && \
     make && \
-    find . -name "whisper-cli" -type f && \
+    # Copy binary and all shared libraries
     cp $(find . -name "whisper-cli" -type f) /usr/local/bin/whisper-cli && \
+    find . -name "*.so*" -type f -exec cp {} /usr/local/lib/ \; && \
+    # Update library cache
+    ldconfig && \
+    # Verify all libraries are found
+    ldd /usr/local/bin/whisper-cli && \
     cd /tmp && rm -rf whisper.cpp && \
     apt-get remove -y git build-essential cmake && \
     apt-get autoremove -y && \
@@ -25,10 +30,7 @@ RUN pip install --no-cache-dir flask gunicorn
 # Create app directory
 WORKDIR /app
 
-# Copy whisper model (will be mounted)
-# Model will be at /app/models/ggml-small.bin
-
-# Create the Flask API
+# Copy whisper API (includes OpenAI-compatible /v1/audio/transcriptions endpoint)
 COPY whisper-api.py /app/
 
 EXPOSE 8080
